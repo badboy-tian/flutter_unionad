@@ -11,7 +11,9 @@ export struct BannerNativeView {
   // 广告对象引用（用于生命周期管理）
   private bannerAd?: CSJNativeExpressAd = undefined
   // ⚠️ 关键：单独存储广告组件的 NodeController，避免重复调用 getAdComponent()
-  @State bannerAdComponent?: NodeController = undefined
+  // NodeController 不参与布局状态，使用普通字段保存。
+  // 只有 isShowAd 触发布局刷新，避免广告回调修改 @State 时触发 ArkUI 渲染期错误。
+  private bannerAdComponent?: NodeController = undefined
   // 控制广告是否显示
   @State isShowAd: boolean = false
   bannerView: BannerView = this.params.platformView as BannerView
@@ -83,24 +85,30 @@ export struct BannerNativeView {
         //console.log("BannerView==onRenderFail...code=" + code + ",msg=" + msg);
         this.bannerView.sendMsg("onFail", `${code}, ${msg}`)
         // 渲染失败，隐藏广告并清空引用
-        this.isShowAd = false;
-        this.bannerAdComponent = undefined;
-        this.bannerAd = undefined;
+        // 穿山甲回调可能在 ArkUI build 阶段同步触发，延迟状态更新。
+        setTimeout(() => {
+          this.isShowAd = false;
+          this.bannerAdComponent = undefined;
+          this.bannerAd = undefined;
+        }, 0);
       },
 
       onRenderSuccess: (width: number, height: number) => {
         //console.log("BannerView==onRenderSuccess......width=" + width + ",height=" + height);
         // ⚠️ 关键：渲染成功后，保存广告对象和组件引用
-        this.bannerAd = bannerAd;
-        // 只在渲染成功后获取一次 AdComponent，避免重复调用
-        this.bannerAdComponent = bannerAd.getAdComponent();
-        this.isShowAd = true;
-        
-        // 发送 onShow 回调
-        let map: Record<string, Any> = {
-          "width": width, "height": height
-        };
-        this.bannerView.sendMsg("onShow", map)
+        // 所有布局状态更新放到下一轮事件循环，避免 ArkUI 在渲染中途修改状态。
+        setTimeout(() => {
+          this.bannerAd = bannerAd;
+          // 只在渲染成功后获取一次 AdComponent，避免重复调用
+          this.bannerAdComponent = bannerAd.getAdComponent();
+          this.isShowAd = true;
+
+          // 发送 onShow 回调
+          let map: Record<string, Any> = {
+            "width": width, "height": height
+          };
+          this.bannerView.sendMsg("onShow", map)
+        }, 0);
       }
     })
 
@@ -139,11 +147,13 @@ export struct BannerNativeView {
         //console.log("BannerView==dislike......onSelected:position=" + position + ",value:" + value + ",enforce=" + enforceRemove);
         this.bannerView.sendMsg("onDislike", value);
         // 根据 enforceRemove 决定是否隐藏广告（与官方 demo 一致）
-        this.isShowAd = !enforceRemove;
-        if (enforceRemove) {
-          this.bannerAdComponent = undefined;
-          this.bannerAd = undefined;
-        }
+        setTimeout(() => {
+          this.isShowAd = !enforceRemove;
+          if (enforceRemove) {
+            this.bannerAdComponent = undefined;
+            this.bannerAd = undefined;
+          }
+        }, 0);
       },
 
       /**
