@@ -11,9 +11,9 @@ export struct BannerNativeView {
   // 广告对象引用（用于生命周期管理）
   private bannerAd?: CSJNativeExpressAd = undefined
   // ⚠️ 关键：单独存储广告组件的 NodeController，避免重复调用 getAdComponent()
-  // NodeController 不参与布局状态，使用普通字段保存。
-  // 只有 isShowAd 触发布局刷新，避免广告回调修改 @State 时触发 ArkUI 渲染期错误。
-  private bannerAdComponent?: NodeController = undefined
+  // 保留 @State 让 ArkUI 在广告组件准备好后重新挂载 NodeContainer。
+  // 广告回调中的赋值统一延迟到事件循环，避免渲染期修改状态。
+  @State bannerAdComponent?: NodeController = undefined
   // 控制广告是否显示
   @State isShowAd: boolean = false
   bannerView: BannerView = this.params.platformView as BannerView
